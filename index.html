@@ -1,0 +1,1291 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Drone Wind Profile — 0–500 m AGL</title>
+  <meta name="theme-color" content="#0b1220" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <style>
+    :root {
+      --bg: #0b1220;
+      --bg-grad: radial-gradient(1100px 480px at 12% -10%, rgba(56, 189, 248, 0.16), transparent 60%),
+                 radial-gradient(900px 460px at 90% 0%, rgba(16, 185, 129, 0.12), transparent 55%),
+                 #0b1220;
+      --card: rgba(15, 23, 42, 0.90);
+      --card-solid: #111b2e;
+      --border: rgba(148, 163, 184, 0.20);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --row-alt: rgba(30, 41, 59, 0.45);
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+    :root.light {
+      --bg: #f1f5f9;
+      --bg-grad: radial-gradient(1100px 480px at 12% -10%, rgba(14, 165, 233, 0.12), transparent 60%), #f1f5f9;
+      --card: rgba(255, 255, 255, 0.95);
+      --card-solid: #ffffff;
+      --border: rgba(15, 23, 42, 0.12);
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --ok: #059669;
+      --warn: #d97706;
+      --danger: #e11d48;
+      --row-alt: rgba(241, 245, 249, 0.85);
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg-grad); color: var(--text); min-height: 100vh;
+    }
+    .wrap { max-width: 1280px; margin: 0 auto; padding: 16px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 12px; margin-bottom: 14px;
+    }
+    h1 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+    .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; box-shadow: var(--shadow); backdrop-filter: blur(8px);
+    }
+    .grid-top { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; margin-bottom: 14px; }
+    .grid-charts { display: grid; grid-template-columns: 1fr 1.35fr; gap: 14px; margin-bottom: 14px; }
+    @media (max-width: 960px) {
+      .grid-top, .grid-charts { grid-template-columns: 1fr; }
+    }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .field { display: flex; flex-direction: column; gap: 3px; font-size: 11.5px; color: var(--muted); }
+    input[type="number"], input[type="text"], select {
+      background: var(--card-solid); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 9px; font-size: 13px; outline: none;
+    }
+    input[type="number"]:focus, select:focus { border-color: var(--accent); }
+    .btn {
+      background: var(--card-solid); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 11px; font-size: 12.5px; font-weight: 600;
+      cursor: pointer; transition: 0.15s;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn.primary { background: var(--accent); color: #082f49; border-color: transparent; }
+    .btn.active { background: rgba(56, 189, 248, 0.22); border-color: var(--accent); color: var(--accent); }
+    .map-box { position: relative; height: 270px; border-radius: 10px; border: 1px solid var(--border); margin-top: 10px; overflow: hidden; background: var(--card-solid); }
+    #mapCanvas { width: 100%; height: 100%; display: block; border: none; border-radius: 0; cursor: grab; touch-action: none; }
+    #mapCanvas.dragging { cursor: grabbing; }
+    .map-hud { position: absolute; top: 8px; left: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 2; }
+    .map-hud button { width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--border); background: rgba(15, 23, 42, 0.85); color: #f1f5f9; font-size: 16px; font-weight: 700; line-height: 1; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+    .map-hud button:hover { border-color: var(--accent); color: var(--accent); }
+    .map-hint { position: absolute; bottom: 6px; right: 8px; font-size: 10.5px; color: #f1f5f9; background: rgba(15, 23, 42, 0.72); padding: 2px 7px; border-radius: 6px; pointer-events: none; z-index: 2; }
+    .map-attr { position: absolute; bottom: 6px; left: 8px; font-size: 10px; color: #cbd5e1; background: rgba(15, 23, 42, 0.65); padding: 1px 6px; border-radius: 4px; pointer-events: none; z-index: 2; }
+    .status-banner {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); margin-bottom: 12px;
+    }
+    .status-ok { background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.45); }
+    .status-warn { background: rgba(251, 191, 36, 0.14); border-color: rgba(251, 191, 36, 0.45); }
+    .status-danger { background: rgba(251, 113, 133, 0.15); border-color: rgba(251, 113, 133, 0.50); }
+    .status-title { font-size: 17px; font-weight: 800; letter-spacing: 0.01em; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .kpi {
+      background: var(--row-alt); border: 1px solid var(--border); border-radius: 10px; padding: 9px 10px;
+    }
+    .kpi-lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; font-weight: 700; }
+    .kpi-val { font-size: 17px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+    .slider-bar {
+      display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+      margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
+    }
+    input[type="range"] { flex: 1; min-width: 140px; accent-color: var(--accent); }
+    canvas { width: 100%; display: block; border-radius: 10px; background: var(--card-solid); border: 1px solid var(--border); }
+    .section-title { font-size: 14.5px; font-weight: 700; margin: 0 0 8px 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--border); }
+    td { white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: var(--muted); font-size: 11.5px; text-transform: uppercase; font-weight: 700; }
+    tr:nth-child(even) td { background: var(--row-alt); }
+    tr.highlight td { background: rgba(56, 189, 248, 0.16); font-weight: 700; }
+    .pill {
+      display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 700;
+      white-space: nowrap; text-align: center;
+    }
+    .pill-ok { background: rgba(52, 211, 153, 0.2); color: var(--ok); }
+    .pill-warn { background: rgba(251, 191, 36, 0.2); color: var(--warn); }
+    .pill-danger { background: rgba(251, 113, 133, 0.2); color: var(--danger); }
+    .err-msg { color: var(--danger); font-size: 12.5px; margin-top: 6px; display: none; }
+    .info-msg {
+      color: var(--warn); font-size: 12.5px; margin-top: 6px; display: none;
+      background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.35);
+      padding: 6px 10px; border-radius: 8px;
+    }
+    .legend-row { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11.5px; color: var(--muted); margin-top: 8px; align-items: center; }
+    .swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 4px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>🚁 Drone Wind Profile — 0–500 m AGL</h1>
+      <div class="sub">Profilo verticale del vento in tempo reale per piloti di droni (ICON-EU / ECMWF / GFS)</div>
+    </div>
+    <div class="controls">
+      <button id="themeBtn" class="btn" type="button">Tema Chiaro</button>
+    </div>
+  </header>
+
+  <section class="grid-top">
+    <div class="card">
+      <div class="section-title">
+        <span>📍 Punto di Volo</span>
+        <div class="controls">
+          <input id="searchInput" type="text" placeholder="Cerca città o località..." style="width:175px" aria-label="Cerca città o località" />
+          <button id="searchBtn" class="btn" type="button">🔍 Cerca</button>
+          <button id="geoBtn" class="btn" type="button">📍 La mia posizione</button>
+        </div>
+      </div>
+      <div class="controls">
+        <label class="field">Latitudine
+          <input id="latInput" type="number" step="0.0001" value="41.9028" style="width:108px" />
+        </label>
+        <label class="field">Longitudine
+          <input id="lonInput" type="number" step="0.0001" value="12.4964" style="width:108px" />
+        </label>
+        <label class="field">Modello
+          <select id="modelSelect">
+            <option value="icon_eu" selected>ICON-EU (7 km)</option>
+            <option value="best_match">Best Match (Auto)</option>
+            <option value="ecmwf_ifs025">ECMWF IFS (25 km)</option>
+            <option value="gfs_seamless">GFS (25 km)</option>
+          </select>
+        </label>
+        <label class="field">&nbsp;
+          <button id="fetchBtn" class="btn primary" type="button">🔄 Aggiorna</button>
+        </label>
+      </div>
+      <div id="errMsg" class="err-msg"></div>
+      <div id="infoMsg" class="info-msg"></div>
+      <div class="map-box">
+        <canvas id="mapCanvas"></canvas>
+        <div class="map-hud">
+          <button id="mapZoomIn" type="button" title="Zoom avanti">+</button>
+          <button id="mapZoomOut" type="button" title="Zoom indietro">−</button>
+        </div>
+        <div class="map-attr">© OpenStreetMap</div>
+        <div class="map-hint">Trascina = Sposta • Rotella = Zoom • Clic = Scegli punto</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="section-title">
+        <span>🛡️ Valutazione Volo Drone</span>
+        <span id="pointMeta" style="font-size:12px;color:var(--muted);font-weight:500;">Caricamento...</span>
+      </div>
+
+      <div id="statusBanner" class="status-banner status-ok">
+        <div>
+          <div id="statusTitle" class="status-title">--</div>
+          <div id="statusReason" style="font-size:12.5px;color:var(--muted);margin-top:2px;">--</div>
+        </div>
+        <div style="text-align:right">
+          <div id="selectedTimeBig" style="font-size:15px;font-weight:800">--:--</div>
+          <div id="selectedDateSub" style="font-size:11.5px;color:var(--muted)">--</div>
+        </div>
+      </div>
+
+      <div class="controls" style="margin-bottom:10px;">
+        <label class="field" title="Scegli un profilo preimpostato oppure modifica manualmente le soglie del tuo drone">Profilo Drone
+          <select id="dronePreset">
+            <option value="mini">Mini / &lt;250g (28 / 38 km/h)</option>
+            <option value="air" selected>Air / Mavic (35 / 45 km/h)</option>
+            <option value="pro">Professionale (45 / 58 km/h)</option>
+            <option value="custom">Personalizzato</option>
+          </select>
+        </label>
+        <label class="field" title="Altezza di volo rispetto al suolo (AGL) su cui valutare vento, shear e semaforo">Quota target (m AGL)
+          <input id="altTargetInput" type="number" min="10" max="500" step="10" value="120" style="width:92px" />
+        </label>
+        <label class="field" title="Soglia massima di vento medio sostenuta dal drone: comanda il semaforo di sicurezza e la linea rossa sul grafico verticale">Max Vento (km/h)
+          <input id="maxWindInput" type="number" min="10" max="80" step="1" value="35" style="width:80px" />
+        </label>
+        <label class="field" title="Soglia massima di raffiche sostenuta dal drone: comanda il semaforo di sicurezza (giallo all'80%, rosso al 100%)">Max Raffiche (km/h)
+          <input id="maxGustInput" type="number" min="15" max="100" step="1" value="45" style="width:80px" />
+        </label>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-lbl">Vento a <span id="kpiAltLbl">120</span> m AGL</div>
+          <div id="kpiAltWind" class="kpi-val">--</div>
+          <div id="kpiAltDir" class="kpi-sub">--</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">Raffiche 10 m / Quota</div>
+          <div id="kpiGust" class="kpi-val">--</div>
+          <div id="kpiGustSub" class="kpi-sub">--</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-lbl">Shear 10→<span id="kpiShearLbl">120</span> m</div>
+          <div id="kpiShear" class="kpi-val">--</div>
+          <div id="kpiMeteo" class="kpi-sub">--</div>
+        </div>
+      </div>
+
+      <div id="dayTabs" class="controls" style="margin-top:12px;"></div>
+
+      <div class="slider-bar" style="margin-top:8px;">
+        <button id="playBtn" class="btn" type="button">▶ Play</button>
+        <button id="prevBtn" class="btn" type="button">◀</button>
+        <input id="hourSlider" type="range" min="0" max="23" value="0" />
+        <button id="nextBtn" class="btn" type="button">▶</button>
+        <span id="sliderLbl" style="font-size:12.5px;font-weight:700;min-width:110px;text-align:right;font-variant-numeric:tabular-nums;">--</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid-charts">
+    <div class="card">
+      <div class="section-title">
+        <span>📈 Profilo Verticale 0–500 m AGL</span>
+        <span style="font-size:11.5px;color:var(--muted);font-weight:500;">Linea blu = vento medio • Tratteggio = raffiche stimate</span>
+      </div>
+      <canvas id="profileCanvas" height="330"></canvas>
+    </div>
+
+    <div class="card">
+      <div class="section-title">
+        <span>🗓️ Mappa Tempo × Quota (24h, 0–500 m AGL) — <span id="heatmapDayLbl">--</span></span>
+        <span style="font-size:11.5px;color:var(--muted);font-weight:500;">Clicca su un'ora per ispezionare il profilo</span>
+      </div>
+      <canvas id="heatmapCanvas" height="330"></canvas>
+      <div class="legend-row">
+        <span><span class="swatch" style="background:#34d399"></span>&lt; 15 km/h</span>
+        <span><span class="swatch" style="background:#a3e635"></span>15–25</span>
+        <span><span class="swatch" style="background:#fbbf24"></span>25–35</span>
+        <span><span class="swatch" style="background:#f97316"></span>35–48</span>
+        <span><span class="swatch" style="background:#fb7185"></span>≥ 48 km/h</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="section-title">
+      <span>📊 Tabella Vento per Quota (AGL) — <span id="tableTimeLbl">--</span></span>
+      <span style="font-size:12px;color:var(--muted);font-weight:500;">Quote riferite al suolo (AGL) • Quota terreno: <strong id="elevLbl">--</strong> m s.l.m.</span>
+    </div>
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Quota AGL</th>
+            <th>Quota s.l.m.</th>
+            <th>Vento (km/h)</th>
+            <th>Vento (m/s)</th>
+            <th>Raffica st.</th>
+            <th>Direzione</th>
+            <th>Shear vs 10m</th>
+            <th>Stato</th>
+          </tr>
+        </thead>
+        <tbody id="altTableBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<script>
+const TARGET_ALTS = [10, 30, 50, 80, 120, 150, 200, 300, 400, 500];
+const PRESSURE_LEVELS = [1000, 975, 950, 925, 900, 850, 800];
+const DIRS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+
+const DEFAULT_POINT = { lat: 41.9028, lon: 12.4964, label: 'Roma' };
+const STORAGE_KEY = 'droneWindLastPoint';
+
+function loadSavedPoint() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw);
+    if (p && Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180) {
+      return { lat: Number(p.lat), lon: Number(p.lon), label: String(p.label || 'Punto salvato') };
+    }
+  } catch (_) {}
+  return null;
+}
+
+function savePoint(lat, lon, label) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ lat, lon, label }));
+  } catch (_) {}
+}
+
+const initialPoint = loadSavedPoint() || DEFAULT_POINT;
+
+const DRONE_PRESETS = {
+  mini: { maxW: 28, maxG: 38 },
+  air: { maxW: 35, maxG: 45 },
+  pro: { maxW: 45, maxG: 58 },
+};
+
+const WEEKDAYS_IT = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+
+const state = {
+  lat: initialPoint.lat,
+  lon: initialPoint.lon,
+  label: initialPoint.label,
+  elev: 0,
+  model: 'icon_eu',
+  days: [],
+  selDay: 0,
+  selHour: 0,
+  playing: null,
+};
+
+function activeDay() {
+  return state.days[Math.min(state.selDay, Math.max(0, state.days.length - 1))] || null;
+}
+
+function activeDayHours() {
+  const d = activeDay();
+  return d ? d.hours : [];
+}
+
+function formatDayLabel(dateStr, idx) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  const ddmm = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`;
+  if (idx === 0) return `Oggi (${ddmm})`;
+  if (idx === 1) return `Domani (${ddmm})`;
+  return `${WEEKDAYS_IT[dt.getDay()]} ${ddmm}`;
+}
+
+function renderDayTabs() {
+  const el = document.getElementById('dayTabs');
+  if (!el) return;
+  el.innerHTML = state.days.map((d, i) =>
+    `<button class="btn ${i === state.selDay ? 'active' : ''}" type="button" onclick="selectDay(${i})">${d.label}</button>`
+  ).join('');
+}
+
+function selectDay(dayIdx) {
+  if (dayIdx < 0 || dayIdx >= state.days.length) return;
+  if (state.playing) {
+    clearInterval(state.playing);
+    state.playing = null;
+    document.getElementById('playBtn').textContent = '▶ Play';
+  }
+  state.selDay = dayIdx;
+  const hrs = activeDayHours();
+  if (state.selHour >= hrs.length) state.selHour = Math.max(0, hrs.length - 1);
+  const slider = document.getElementById('hourSlider');
+  slider.max = Math.max(0, hrs.length - 1);
+  slider.value = state.selHour;
+  renderDayTabs();
+  renderAll();
+}
+
+const mapState = {
+  centerLat: initialPoint.lat,
+  centerLon: initialPoint.lon,
+  zoom: 10,
+  tiles: new Map(),
+};
+
+function latLonToWorldPx(lat, lon, zoom) {
+  const n = Math.pow(2, zoom) * 256;
+  const latRad = Math.max(-85.0511, Math.min(85.0511, lat)) * Math.PI / 180;
+  const x = ((lon + 180) / 360) * n;
+  const y = (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) * 0.5 * n;
+  return [x, y];
+}
+
+function worldPxToLatLon(x, y, zoom) {
+  const n = Math.pow(2, zoom) * 256;
+  const lon = (x / n) * 360 - 180;
+  const latRad = Math.atan(Math.sinh(Math.PI * (1 - 2 * y / n)));
+  return [latRad * 180 / Math.PI, lon];
+}
+
+function renderMap() {
+  const c = document.getElementById('mapCanvas');
+  if (!c) return;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = c.clientWidth || 500;
+  const H = c.clientHeight || 270;
+  if (c.width !== Math.floor(W * dpr) || c.height !== Math.floor(H * dpr)) {
+    c.width = Math.floor(W * dpr);
+    c.height = Math.floor(H * dpr);
+  }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const light = document.documentElement.classList.contains('light');
+  ctx.fillStyle = light ? '#e2e8f0' : '#0f172a';
+  ctx.fillRect(0, 0, W, H);
+
+  const z = mapState.zoom;
+  const [cx, cy] = latLonToWorldPx(mapState.centerLat, mapState.centerLon, z);
+  const left = cx - W * 0.5;
+  const top = cy - H * 0.5;
+
+  // Fallback lat/lon graticule drawn beneath tiles
+  const gridStep = z >= 13 ? 0.02 : (z >= 11 ? 0.05 : (z >= 9 ? 0.2 : 0.5));
+  const [latMax, lonMin] = worldPxToLatLon(left, top, z);
+  const [latMin, lonMax] = worldPxToLatLon(left + W, top + H, z);
+  ctx.strokeStyle = light ? 'rgba(15,23,42,0.12)' : 'rgba(148,163,184,0.16)';
+  ctx.lineWidth = 1;
+  ctx.font = '10px system-ui';
+  ctx.fillStyle = light ? '#475569' : '#64748b';
+  for (let lon = Math.floor(lonMin / gridStep) * gridStep; lon <= lonMax; lon += gridStep) {
+    const [wx] = latLonToWorldPx(mapState.centerLat, lon, z);
+    const sx = wx - left;
+    ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, H); ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.fillText(lon.toFixed(gridStep < 0.1 ? 2 : 1) + '°', sx + 3, 12);
+  }
+  for (let lat = Math.floor(latMin / gridStep) * gridStep; lat <= latMax; lat += gridStep) {
+    const [, wy] = latLonToWorldPx(lat, mapState.centerLon, z);
+    const sy = wy - top;
+    ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(W, sy); ctx.stroke();
+    ctx.textAlign = 'left';
+    ctx.fillText(lat.toFixed(gridStep < 0.1 ? 2 : 1) + '°', 4, sy - 3);
+  }
+
+  // OpenStreetMap slippy tiles
+  const maxTile = Math.pow(2, z);
+  const tx0 = Math.floor(left / 256);
+  const tx1 = Math.floor((left + W) / 256);
+  const ty0 = Math.max(0, Math.floor(top / 256));
+  const ty1 = Math.min(maxTile - 1, Math.floor((top + H) / 256));
+
+  let drewAnyTile = false;
+  for (let ty = ty0; ty <= ty1; ty++) {
+    for (let tx = tx0; tx <= tx1; tx++) {
+      const wrapX = ((tx % maxTile) + maxTile) % maxTile;
+      const key = `${z}/${wrapX}/${ty}`;
+      let entry = mapState.tiles.get(key);
+      if (!entry) {
+        const img = new Image();
+        entry = { img, loaded: false, failed: false };
+        mapState.tiles.set(key, entry);
+        img.onload = () => { entry.loaded = true; renderMap(); };
+        img.onerror = () => { entry.failed = true; };
+        img.src = `https://tile.openstreetmap.org/${z}/${wrapX}/${ty}.png`;
+      }
+      if (entry.loaded) {
+        const sx = Math.round(tx * 256 - left);
+        const sy = Math.round(ty * 256 - top);
+        ctx.drawImage(entry.img, sx, sy, 256, 256);
+        drewAnyTile = true;
+      }
+    }
+  }
+
+  if (!drewAnyTile) {
+    // Minimal centered hint when tiles are still loading or blocked
+    ctx.fillStyle = light ? 'rgba(71, 85, 105, 0.7)' : 'rgba(148, 163, 184, 0.65)';
+    ctx.font = '11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText('Mappa griglia attiva (clicca per selezionare il punto)', W * 0.5, H - 30);
+  }
+
+  // Slight dark scrim in dark mode for visual cohesion
+  if (!light && drewAnyTile) {
+    ctx.fillStyle = 'rgba(11, 18, 32, 0.16)';
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // Pin + crosshair at selected point
+  const [pxW, pyW] = latLonToWorldPx(state.lat, state.lon, z);
+  const px = pxW - left;
+  const py = pyW - top;
+  if (px >= -20 && px <= W + 20 && py >= -20 && py <= H + 20) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(px - 14, py); ctx.lineTo(px + 14, py); ctx.moveTo(px, py - 14); ctx.lineTo(px, py + 14); ctx.stroke();
+    ctx.strokeStyle = '#ef4444';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(px - 14, py); ctx.lineTo(px + 14, py); ctx.moveTo(px, py - 14); ctx.lineTo(px, py + 14); ctx.stroke();
+    ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2);
+    ctx.fillStyle = '#ef4444'; ctx.fill();
+    ctx.lineWidth = 2.2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+    const tag = `${state.label || 'Punto'} (${state.lat.toFixed(3)}, ${state.lon.toFixed(3)})`;
+    ctx.font = 'bold 11px system-ui';
+    const tw = ctx.measureText(tag).width + 12;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(px - tw * 0.5, py - 30, tw, 19, 5);
+    ctx.fill();
+    ctx.fillStyle = '#f8fafc';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tag, px, py - 20.5);
+    ctx.restore();
+  }
+}
+
+function centerMapOn(lat, lon) {
+  mapState.centerLat = lat;
+  mapState.centerLon = lon;
+  renderMap();
+}
+
+function dirCardinal(deg) {
+  return DIRS[Math.round(((deg % 360) + 360) % 360 / 22.5) % 16];
+}
+
+function uvFromSpeedDir(ws, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return [-ws * Math.sin(rad), -ws * Math.cos(rad)];
+}
+
+function speedDirFromUv(u, v) {
+  const ws = Math.hypot(u, v);
+  const deg = (Math.atan2(-u, -v) * 180 / Math.PI + 360) % 360;
+  return { ws, deg };
+}
+
+function buildVerticalProfile(rawHourly, idx, elevM) {
+  const pts = [];
+  const aglLevels = [
+    [10, 'wind_speed_10m', 'wind_direction_10m'],
+    [80, 'wind_speed_80m', 'wind_direction_80m'],
+    [120, 'wind_speed_120m', 'wind_direction_120m'],
+    [180, 'wind_speed_180m', 'wind_direction_180m'],
+  ];
+  for (const [z, kWs, kWd] of aglLevels) {
+    const ws = rawHourly[kWs] && rawHourly[kWs][idx];
+    const wd = rawHourly[kWd] && rawHourly[kWd][idx];
+    if (ws != null && wd != null && Number.isFinite(ws) && Number.isFinite(wd)) {
+      const [u, v] = uvFromSpeedDir(ws, wd);
+      pts.push({ z, u, v, ws });
+    }
+  }
+  for (const p of PRESSURE_LEVELS) {
+    const ws = rawHourly[`wind_speed_${p}hPa`] && rawHourly[`wind_speed_${p}hPa`][idx];
+    const wd = rawHourly[`wind_direction_${p}hPa`] && rawHourly[`wind_direction_${p}hPa`][idx];
+    const gh = rawHourly[`geopotential_height_${p}hPa`] && rawHourly[`geopotential_height_${p}hPa`][idx];
+    if (ws != null && wd != null && gh != null && Number.isFinite(ws) && Number.isFinite(wd) && Number.isFinite(gh)) {
+      const zAgl = gh - elevM;
+      if (zAgl > 195 && zAgl < 1600) {
+        const [u, v] = uvFromSpeedDir(ws, wd);
+        pts.push({ z: zAgl, u, v, ws });
+      }
+    }
+  }
+  pts.sort((a, b) => a.z - b.z);
+  if (!pts.length) return null;
+
+  const rawGust = rawHourly.wind_gusts_10m && rawHourly.wind_gusts_10m[idx];
+  const gust10 = (rawGust != null && Number.isFinite(rawGust)) ? rawGust : pts[0].ws * 1.35;
+  const gustExcess10 = Math.max(0, gust10 - pts[0].ws);
+
+  const profile = {};
+  for (const z of TARGET_ALTS) {
+    let u, v;
+    if (z <= pts[0].z) {
+      u = pts[0].u;
+      v = pts[0].v;
+    } else if (z >= pts[pts.length - 1].z) {
+      u = pts[pts.length - 1].u;
+      v = pts[pts.length - 1].v;
+    } else {
+      let i = 0;
+      while (i < pts.length - 2 && pts[i + 1].z < z) i++;
+      const a = pts[i];
+      const b = pts[i + 1];
+      let frac;
+      if (b.z <= 85 && a.z >= 1) {
+        frac = (Math.log(z) - Math.log(a.z)) / Math.max(1e-6, Math.log(b.z) - Math.log(a.z));
+      } else {
+        frac = (z - a.z) / Math.max(1e-6, b.z - a.z);
+      }
+      u = a.u + (b.u - a.u) * frac;
+      v = a.v + (b.v - a.v) * frac;
+    }
+    const { ws, deg } = speedDirFromUv(u, v);
+    const decay = Math.exp(-Math.max(0, z - 10) / 320);
+    const gust = Math.max(ws * 1.12, ws + gustExcess10 * decay);
+    profile[z] = { z, ws, deg, gust, u, v };
+  }
+  return profile;
+}
+
+function interpProfileAt(profile, alt) {
+  const z = Math.max(10, Math.min(500, alt));
+  if (profile[z]) return profile[z];
+  let lo = TARGET_ALTS[0];
+  let hi = TARGET_ALTS[TARGET_ALTS.length - 1];
+  for (let i = 0; i < TARGET_ALTS.length - 1; i++) {
+    if (z >= TARGET_ALTS[i] && z <= TARGET_ALTS[i + 1]) {
+      lo = TARGET_ALTS[i];
+      hi = TARGET_ALTS[i + 1];
+      break;
+    }
+  }
+  const a = profile[lo];
+  const b = profile[hi];
+  const f = (z - lo) / Math.max(1, hi - lo);
+  const u = a.u + (b.u - a.u) * f;
+  const v = a.v + (b.v - a.v) * f;
+  const { ws, deg } = speedDirFromUv(u, v);
+  const gust = a.gust + (b.gust - a.gust) * f;
+  return { z, ws, deg, gust, u, v };
+}
+
+function windColor(ws) {
+  if (ws < 15) return '#34d399';
+  if (ws < 25) return '#a3e635';
+  if (ws < 35) return '#fbbf24';
+  if (ws < 48) return '#f97316';
+  return '#fb7185';
+}
+
+function evalStatus(ws, gust, precip, maxW, maxG) {
+  if (precip >= 0.3 || ws >= maxW || gust >= maxG) return { cls: 'danger', label: 'SCONSIGLIATO' };
+  if (precip > 0 || ws >= maxW * 0.78 || gust >= maxG * 0.80) return { cls: 'warn', label: 'ATTENZIONE' };
+  return { cls: 'ok', label: 'VOLO SICURO' };
+}
+
+async function fetchForecast(opts) {
+  const isFallback = Boolean(opts && opts.isFallback);
+  const fallbackNote = (opts && typeof opts.fallbackNote === 'string') ? opts.fallbackNote : '';
+  const errEl = document.getElementById('errMsg');
+  const infoEl = document.getElementById('infoMsg');
+  errEl.style.display = 'none';
+  if (fallbackNote) {
+    infoEl.textContent = fallbackNote;
+    infoEl.style.display = 'block';
+  } else {
+    infoEl.style.display = 'none';
+  }
+  document.getElementById('pointMeta').textContent = 'Scaricamento dati live...';
+  const lat = Number(document.getElementById('latInput').value);
+  const lon = Number(document.getElementById('lonInput').value);
+  const model = document.getElementById('modelSelect').value;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+    errEl.textContent = 'Coordinate non valide (Lat: -90..90, Lon: -180..180).';
+    errEl.style.display = 'block';
+    document.getElementById('pointMeta').textContent = 'Coordinate non valide';
+    return;
+  }
+
+  state.lat = lat;
+  state.lon = lon;
+  state.model = model;
+  savePoint(lat, lon, state.label);
+  centerMapOn(lat, lon);
+
+  const pVars = PRESSURE_LEVELS.flatMap(p => [
+    `wind_speed_${p}hPa`,
+    `wind_direction_${p}hPa`,
+    `geopotential_height_${p}hPa`,
+  ]);
+  const hourlyVars = [
+    'temperature_2m', 'precipitation', 'cloud_cover',
+    'wind_speed_10m', 'wind_direction_10m', 'wind_gusts_10m',
+    'wind_speed_80m', 'wind_direction_80m',
+    'wind_speed_120m', 'wind_direction_120m',
+    'wind_speed_180m', 'wind_direction_180m',
+    ...pVars,
+  ].join(',');
+
+  let url = `https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&hourly=${hourlyVars}&timezone=auto&forecast_days=3`;
+  if (model !== 'best_match') url += `&models=${model}`;
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      if ((res.status === 400 || res.status === 404) && model !== 'best_match' && !isFallback) {
+        document.getElementById('modelSelect').value = 'best_match';
+        return fetchForecast({
+          isFallback: true,
+          fallbackNote: `ℹ️ Punto fuori copertura per ${model.toUpperCase()}: passaggio automatico a Best Match (Auto).`,
+        });
+      }
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    if (!data.hourly || !Array.isArray(data.hourly.time)) {
+      throw new Error('Risposta Open-Meteo inattesa (manca hourly.time)');
+    }
+    state.elev = Math.round(Number(data.elevation) || 0);
+    const times = data.hourly.time;
+    const byDate = new Map();
+    for (let idx = 0; idx < times.length; idx++) {
+      const profile = buildVerticalProfile(data.hourly, idx, state.elev);
+      if (!profile) continue;
+      const rawT = data.hourly.temperature_2m && data.hourly.temperature_2m[idx];
+      const rawP = data.hourly.precipitation && data.hourly.precipitation[idx];
+      const rawC = data.hourly.cloud_cover && data.hourly.cloud_cover[idx];
+      const rawG = data.hourly.wind_gusts_10m && data.hourly.wind_gusts_10m[idx];
+      const dateStr = times[idx].slice(0, 10);
+      if (!byDate.has(dateStr)) byDate.set(dateStr, []);
+      byDate.get(dateStr).push({
+        time: times[idx],
+        temp: Number.isFinite(rawT) ? rawT : null,
+        precip: Number.isFinite(rawP) ? rawP : 0,
+        cloud: Number.isFinite(rawC) ? rawC : 0,
+        gust10: Number.isFinite(rawG) ? rawG : profile[10].gust,
+        profile,
+      });
+    }
+    const sortedDates = Array.from(byDate.keys()).sort();
+    state.days = sortedDates.map((d, i) => ({
+      date: d,
+      label: formatDayLabel(d, i),
+      hours: byDate.get(d),
+    }));
+    if (!state.days.length) {
+      if (model !== 'best_match' && !isFallback) {
+        document.getElementById('modelSelect').value = 'best_match';
+        return fetchForecast({
+          isFallback: true,
+          fallbackNote: `ℹ️ Punto fuori copertura per ${model.toUpperCase()}: passaggio automatico a Best Match (Auto).`,
+        });
+      }
+      throw new Error('Nessun dato vento valido restituito dal modello selezionato.');
+    }
+
+    let nowIso;
+    try {
+      nowIso = new Date().toLocaleString('sv-SE', { timeZone: data.timezone || 'Europe/Rome' }).slice(0, 13).replace(' ', 'T');
+    } catch (_) {
+      nowIso = new Date().toLocaleString('sv-SE').slice(0, 13).replace(' ', 'T');
+    }
+    const nowDate = nowIso.slice(0, 10);
+    const dayIdx = state.days.findIndex(d => d.date === nowDate);
+    state.selDay = dayIdx >= 0 ? dayIdx : 0;
+    const dayHrs = activeDayHours();
+    const curHourIdx = dayHrs.findIndex(h => h.time.startsWith(nowIso));
+    state.selHour = curHourIdx >= 0 ? curHourIdx : Math.min(state.selHour, Math.max(0, dayHrs.length - 1));
+
+    const slider = document.getElementById('hourSlider');
+    slider.max = Math.max(0, dayHrs.length - 1);
+    slider.value = state.selHour;
+
+    renderDayTabs();
+    document.getElementById('elevLbl').textContent = state.elev;
+    const tzNote = data.timezone_abbreviation ? ` • ${data.timezone_abbreviation}` : '';
+    document.getElementById('pointMeta').textContent = `${lat.toFixed(4)}°N, ${lon.toFixed(4)}°E • ${state.elev} m s.l.m. • ${model.toUpperCase()}${tzNote}`;
+    renderAll();
+  } catch (err) {
+    errEl.textContent = `Errore caricamento Open-Meteo: ${err.message}. Verifica connessione Internet.`;
+    errEl.style.display = 'block';
+    document.getElementById('pointMeta').textContent = 'Errore rete';
+  }
+}
+
+function renderAll() {
+  const hrs = activeDayHours();
+  if (!hrs.length) return;
+  const h = hrs[Math.min(state.selHour, hrs.length - 1)];
+  const dObj = activeDay();
+  const altTarget = Math.max(10, Math.min(500, Number(document.getElementById('altTargetInput').value) || 120));
+  const maxW = Number(document.getElementById('maxWindInput').value) || 35;
+  const maxG = Number(document.getElementById('maxGustInput').value) || 45;
+
+  const p10 = h.profile[10];
+  const pT = interpProfileAt(h.profile, altTarget);
+  const shear = Math.hypot(pT.u - p10.u, pT.v - p10.v);
+  const effGust = Math.max(h.gust10, pT.gust);
+  const st = evalStatus(pT.ws, effGust, h.precip, maxW, maxG);
+
+  const [datePart, hmPart] = h.time.split('T');
+  document.getElementById('selectedTimeBig').textContent = hmPart;
+  document.getElementById('selectedDateSub').textContent = dObj ? dObj.label : datePart;
+  document.getElementById('sliderLbl').textContent = hmPart;
+  document.getElementById('tableTimeLbl').textContent = `${datePart} ${hmPart}`;
+  const hmLbl = document.getElementById('heatmapDayLbl');
+  if (hmLbl) hmLbl.textContent = dObj ? dObj.label : datePart;
+
+  const tempStr = h.temp != null ? `${h.temp.toFixed(1)}°C` : 'n.d.';
+  const banner = document.getElementById('statusBanner');
+  banner.className = `status-banner status-${st.cls}`;
+  document.getElementById('statusTitle').textContent =
+    st.cls === 'ok' ? '🟢 VOLO SICURO' : (st.cls === 'warn' ? '🟡 ATTENZIONE' : '🔴 VOLO SCONSIGLIATO');
+  const reasons = [];
+  if (h.precip >= 0.3) reasons.push(`Pioggia ${h.precip.toFixed(1)} mm/h`);
+  if (pT.ws >= maxW) reasons.push(`Vento a ${altTarget}m (${pT.ws.toFixed(1)} km/h) ≥ limite`);
+  if (effGust >= maxG) reasons.push(`Raffiche (${effGust.toFixed(1)} km/h) ≥ limite`);
+  if (shear >= 15) reasons.push(`Wind shear elevato (${shear.toFixed(1)} km/h)`);
+  document.getElementById('statusReason').textContent = reasons.length
+    ? reasons.join(' • ')
+    : `Condizioni favorevoli fino a ${altTarget} m AGL (nubi ${Math.round(h.cloud)}%, T ${tempStr})`;
+
+  document.getElementById('kpiAltLbl').textContent = altTarget;
+  document.getElementById('kpiShearLbl').textContent = altTarget;
+  document.getElementById('kpiAltWind').textContent = `${pT.ws.toFixed(1)} km/h`;
+  document.getElementById('kpiAltDir').textContent = `${(pT.ws / 3.6).toFixed(1)} m/s • ${dirCardinal(pT.deg)} (${Math.round(pT.deg)}°)`;
+  document.getElementById('kpiGust').textContent = `${h.gust10.toFixed(1)} / ${pT.gust.toFixed(1)}`;
+  document.getElementById('kpiGustSub').textContent = `10 m / ${altTarget} m st. (km/h)`;
+  document.getElementById('kpiShear').textContent = `${shear.toFixed(1)} km/h`;
+  document.getElementById('kpiMeteo').textContent = `T ${tempStr} • Pioggia ${h.precip.toFixed(1)} mm`;
+
+  const tbody = document.getElementById('altTableBody');
+  tbody.innerHTML = TARGET_ALTS.map(z => {
+    const p = h.profile[z];
+    const sh = Math.hypot(p.u - p10.u, p.v - p10.v);
+    const rst = evalStatus(p.ws, p.gust, h.precip, maxW, maxG);
+    const isHl = Math.abs(z - altTarget) <= 10;
+    return `<tr class="${isHl ? 'highlight' : ''}">
+      <td><strong>${z} m</strong></td>
+      <td>${state.elev + z} m</td>
+      <td style="color:${windColor(p.ws)};font-weight:700">${p.ws.toFixed(1)}</td>
+      <td>${(p.ws / 3.6).toFixed(1)}</td>
+      <td>${p.gust.toFixed(1)}</td>
+      <td>${dirCardinal(p.deg)} (${Math.round(p.deg)}°)</td>
+      <td>${sh.toFixed(1)} km/h</td>
+      <td><span class="pill pill-${rst.cls}">${rst.label}</span></td>
+    </tr>`;
+  }).join('');
+
+  renderProfileChart(h, altTarget, maxW);
+  renderHeatmap(altTarget);
+}
+
+function renderProfileChart(h, altTarget, maxW) {
+  const c = document.getElementById('profileCanvas');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = c.clientWidth || 460;
+  const H = 330;
+  c.width = W * dpr;
+  c.height = H * dpr;
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const light = document.documentElement.classList.contains('light');
+  const fg = light ? '#0f172a' : '#e2e8f0';
+  const muted = light ? '#64748b' : '#94a3b8';
+  const gridCol = light ? 'rgba(15,23,42,0.10)' : 'rgba(148,163,184,0.14)';
+
+  ctx.clearRect(0, 0, W, H);
+  const pad = { l: 50, r: 46, t: 20, b: 36 };
+  const pw = W - pad.l - pad.r;
+  const ph = H - pad.t - pad.b;
+
+  const maxSpeed = Math.max(maxW * 1.25, 45, ...TARGET_ALTS.map(z => h.profile[z].gust + 5));
+  const xOf = v => pad.l + (v / maxSpeed) * pw;
+  const yOf = z => pad.t + ph - (z / 500) * ph;
+
+  ctx.strokeStyle = gridCol;
+  ctx.lineWidth = 1;
+  ctx.font = '11px system-ui';
+  ctx.fillStyle = muted;
+  for (let z = 0; z <= 500; z += 100) {
+    const y = yOf(z);
+    ctx.beginPath();
+    ctx.moveTo(pad.l, y);
+    ctx.lineTo(pad.l + pw, y);
+    ctx.stroke();
+    ctx.textAlign = 'right';
+    ctx.fillText(`${z}m`, pad.l - 6, y + 4);
+  }
+  const stepX = maxSpeed > 60 ? 20 : 10;
+  for (let v = 0; v <= maxSpeed; v += stepX) {
+    const x = xOf(v);
+    ctx.beginPath();
+    ctx.moveTo(x, pad.t);
+    ctx.lineTo(x, pad.t + ph);
+    ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillText(`${v}`, x, H - 14);
+  }
+  ctx.fillText('km/h', pad.l + pw * 0.5, H - 2);
+
+  // Target altitude line
+  const yT = yOf(altTarget);
+  ctx.save();
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.beginPath();
+  ctx.moveTo(pad.l, yT);
+  ctx.lineTo(pad.l + pw, yT);
+  ctx.stroke();
+  // Max wind limit line
+  const xL = xOf(maxW);
+  ctx.strokeStyle = '#fb7185';
+  ctx.beginPath();
+  ctx.moveTo(xL, pad.t);
+  ctx.lineTo(xL, pad.t + ph);
+  ctx.stroke();
+  ctx.restore();
+
+  // Gust dashed curve
+  ctx.save();
+  ctx.setLineDash([5, 4]);
+  ctx.strokeStyle = '#fbbf24';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  TARGET_ALTS.forEach((z, i) => {
+    const x = xOf(h.profile[z].gust);
+    const y = yOf(z);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.restore();
+
+  // Mean wind solid curve
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2.8;
+  ctx.beginPath();
+  TARGET_ALTS.forEach((z, i) => {
+    const x = xOf(h.profile[z].ws);
+    const y = yOf(z);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+
+  TARGET_ALTS.forEach(z => {
+    const p = h.profile[z];
+    const x = xOf(p.ws);
+    const y = yOf(z);
+    ctx.fillStyle = windColor(p.ws);
+    ctx.beginPath();
+    ctx.arc(x, y, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = fg;
+    ctx.textAlign = 'left';
+    ctx.font = '10.5px system-ui';
+    ctx.fillText(dirCardinal(p.deg), pad.l + pw + 6, y + 3.5);
+  });
+}
+
+function renderHeatmap(altTarget) {
+  const c = document.getElementById('heatmapCanvas');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const W = c.clientWidth || 600;
+  const H = 330;
+  c.width = W * dpr;
+  c.height = H * dpr;
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const light = document.documentElement.classList.contains('light');
+  const muted = light ? '#64748b' : '#94a3b8';
+
+  ctx.clearRect(0, 0, W, H);
+  const pad = { l: 46, r: 14, t: 18, b: 36 };
+  const pw = W - pad.l - pad.r;
+  const ph = H - pad.t - pad.b;
+  const hrs = activeDayHours();
+  const nH = hrs.length;
+  const nZ = TARGET_ALTS.length;
+  const cw = pw / Math.max(1, nH);
+  const ch = ph / nZ;
+
+  for (let hi = 0; hi < nH; hi++) {
+    const prof = hrs[hi].profile;
+    for (let zi = 0; zi < nZ; zi++) {
+      const z = TARGET_ALTS[zi];
+      const ws = prof[z].ws;
+      ctx.fillStyle = windColor(ws);
+      ctx.globalAlpha = 0.84;
+      const x = pad.l + hi * cw;
+      const y = pad.t + ph - (zi + 1) * ch;
+      ctx.fillRect(x, y, Math.ceil(cw), Math.ceil(ch));
+    }
+  }
+  ctx.globalAlpha = 1.0;
+
+  // Target altitude band marker
+  const tIdx = TARGET_ALTS.findIndex(z => z >= altTarget);
+  if (tIdx >= 0) {
+    const ty = pad.t + ph - (tIdx + 0.5) * ch;
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(15,23,42,0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(pad.l, ty);
+    ctx.lineTo(pad.l + pw, ty);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Selected hour cursor
+  const selX = pad.l + (state.selHour + 0.5) * cw;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.moveTo(selX, pad.t);
+  ctx.lineTo(selX, pad.t + ph);
+  ctx.stroke();
+
+  // Axes labels
+  ctx.fillStyle = muted;
+  ctx.font = '10.5px system-ui';
+  ctx.textAlign = 'right';
+  TARGET_ALTS.forEach((z, zi) => {
+    if (zi % 2 === 0 || z === 500) {
+      const y = pad.t + ph - (zi + 0.5) * ch + 3.5;
+      ctx.fillText(`${z}m`, pad.l - 5, y);
+    }
+  });
+  ctx.textAlign = 'center';
+  for (let hi = 0; hi < nH; hi += 3) {
+    const x = pad.l + (hi + 0.5) * cw;
+    const t = hrs[hi].time;
+    ctx.fillText(t.slice(11, 16), x, H - 14);
+  }
+  c._plot = { pad, pw, ph, nH };
+}
+
+function setPoint(lat, lon, name) {
+  const lbl = name || 'Punto personalizzato';
+  document.getElementById('latInput').value = lat.toFixed(4);
+  document.getElementById('lonInput').value = lon.toFixed(4);
+  state.label = lbl;
+  savePoint(lat, lon, lbl);
+  fetchForecast();
+}
+
+async function searchLocation() {
+  const input = document.getElementById('searchInput');
+  const errEl = document.getElementById('errMsg');
+  const q = (input.value || '').trim();
+  if (!q) return;
+  errEl.style.display = 'none';
+  try {
+    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=1&language=it`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.results || !data.results.length) {
+      errEl.textContent = `Località "${q}" non trovata.`;
+      errEl.style.display = 'block';
+      return;
+    }
+    const r = data.results[0];
+    const parts = [r.name, r.admin1, r.country_code].filter(Boolean);
+    setPoint(r.latitude, r.longitude, parts.slice(0, 2).join(', '));
+  } catch (err) {
+    errEl.textContent = `Errore ricerca località: ${err.message}`;
+    errEl.style.display = 'block';
+  }
+}
+
+function useMyLocation() {
+  const errEl = document.getElementById('errMsg');
+  errEl.style.display = 'none';
+  if (!navigator.geolocation) {
+    errEl.textContent = 'Geolocalizzazione non supportata dal browser.';
+    errEl.style.display = 'block';
+    return;
+  }
+  const btn = document.getElementById('geoBtn');
+  const origTxt = btn.textContent;
+  btn.textContent = '⏳ Localizzazione...';
+  btn.disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      btn.textContent = origTxt;
+      btn.disabled = false;
+      setPoint(pos.coords.latitude, pos.coords.longitude, 'La mia posizione');
+    },
+    err => {
+      btn.textContent = origTxt;
+      btn.disabled = false;
+      errEl.textContent = err.code === 1
+        ? 'Permesso posizione negato. Inserisci una città o clicca sulla mappa.'
+        : 'Impossibile ottenere la posizione GPS. Riprova o cerca una città.';
+      errEl.style.display = 'block';
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+}
+
+function initMap() {
+  const c = document.getElementById('mapCanvas');
+  if (!c) return;
+  const drag = { active: false, lastX: 0, lastY: 0, moved: 0 };
+
+  c.addEventListener('mousedown', e => {
+    drag.active = true;
+    drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
+    drag.moved = 0;
+    c.classList.add('dragging');
+  });
+  window.addEventListener('mousemove', e => {
+    if (!drag.active) return;
+    const dx = e.clientX - drag.lastX;
+    const dy = e.clientY - drag.lastY;
+    drag.lastX = e.clientX;
+    drag.lastY = e.clientY;
+    drag.moved += Math.hypot(dx, dy);
+    const [cx, cy] = latLonToWorldPx(mapState.centerLat, mapState.centerLon, mapState.zoom);
+    const [nLat, nLon] = worldPxToLatLon(cx - dx, cy - dy, mapState.zoom);
+    mapState.centerLat = Math.max(-80, Math.min(80, nLat));
+    mapState.centerLon = ((nLon + 180) % 360 + 360) % 360 - 180;
+    renderMap();
+  });
+  window.addEventListener('mouseup', () => {
+    if (drag.active) {
+      drag.active = false;
+      c.classList.remove('dragging');
+    }
+  });
+  c.addEventListener('click', e => {
+    if (drag.moved > 5) { drag.moved = 0; return; }
+    const r = c.getBoundingClientRect();
+    const mx = e.clientX - r.left;
+    const my = e.clientY - r.top;
+    const [cx, cy] = latLonToWorldPx(mapState.centerLat, mapState.centerLon, mapState.zoom);
+    const [lat, lon] = worldPxToLatLon(cx - r.width * 0.5 + mx, cy - r.height * 0.5 + my, mapState.zoom);
+    setPoint(lat, lon, 'Punto mappa');
+  });
+  function zoomMapAt(nextZ, anchorX, anchorY) {
+    const zClamped = Math.max(5, Math.min(16, nextZ));
+    if (zClamped === mapState.zoom) return;
+    const r = c.getBoundingClientRect();
+    const W = r.width || c.clientWidth || 500;
+    const H = r.height || c.clientHeight || 270;
+    const ax = anchorX != null ? anchorX : W * 0.5;
+    const ay = anchorY != null ? anchorY : H * 0.5;
+    const [cx, cy] = latLonToWorldPx(mapState.centerLat, mapState.centerLon, mapState.zoom);
+    const [latAt, lonAt] = worldPxToLatLon(cx - W * 0.5 + ax, cy - H * 0.5 + ay, mapState.zoom);
+    mapState.zoom = zClamped;
+    const [wxNew, wyNew] = latLonToWorldPx(latAt, lonAt, zClamped);
+    const [nLat, nLon] = worldPxToLatLon(wxNew - (ax - W * 0.5), wyNew - (ay - H * 0.5), zClamped);
+    mapState.centerLat = Math.max(-80, Math.min(80, nLat));
+    mapState.centerLon = ((nLon + 180) % 360 + 360) % 360 - 180;
+    renderMap();
+  }
+
+  c.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = c.getBoundingClientRect();
+    const delta = e.deltaY < 0 ? 1 : -1;
+    zoomMapAt(mapState.zoom + delta, e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+
+  c.addEventListener('touchstart', e => {
+    if (e.touches && e.touches.length === 1) {
+      drag.active = true;
+      drag.lastX = e.touches[0].clientX;
+      drag.lastY = e.touches[0].clientY;
+      drag.moved = 0;
+    }
+  }, { passive: true });
+  c.addEventListener('touchmove', e => {
+    if (!drag.active || !e.touches || e.touches.length !== 1) return;
+    e.preventDefault();
+    const dx = e.touches[0].clientX - drag.lastX;
+    const dy = e.touches[0].clientY - drag.lastY;
+    drag.lastX = e.touches[0].clientX;
+    drag.lastY = e.touches[0].clientY;
+    drag.moved += Math.hypot(dx, dy);
+    const [cx, cy] = latLonToWorldPx(mapState.centerLat, mapState.centerLon, mapState.zoom);
+    const [nLat, nLon] = worldPxToLatLon(cx - dx, cy - dy, mapState.zoom);
+    mapState.centerLat = Math.max(-80, Math.min(80, nLat));
+    mapState.centerLon = ((nLon + 180) % 360 + 360) % 360 - 180;
+    renderMap();
+  }, { passive: false });
+  c.addEventListener('touchend', () => { drag.active = false; });
+
+  document.getElementById('mapZoomIn').onclick = () => {
+    zoomMapAt(mapState.zoom + 1);
+  };
+  document.getElementById('mapZoomOut').onclick = () => {
+    zoomMapAt(mapState.zoom - 1);
+  };
+
+  renderMap();
+}
+
+document.getElementById('fetchBtn').onclick = () => {
+  const lat = Number(document.getElementById('latInput').value);
+  const lon = Number(document.getElementById('lonInput').value);
+  if (Number.isFinite(lat) && Number.isFinite(lon) && (Math.abs(lat - state.lat) > 1e-4 || Math.abs(lon - state.lon) > 1e-4)) {
+    state.label = 'Punto manuale';
+  }
+  fetchForecast();
+};
+document.getElementById('searchBtn').onclick = searchLocation;
+document.getElementById('searchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') searchLocation();
+});
+document.getElementById('geoBtn').onclick = useMyLocation;
+document.getElementById('modelSelect').onchange = fetchForecast;
+document.getElementById('dronePreset').onchange = e => {
+  const p = DRONE_PRESETS[e.target.value];
+  if (p) {
+    document.getElementById('maxWindInput').value = p.maxW;
+    document.getElementById('maxGustInput').value = p.maxG;
+    renderAll();
+  }
+};
+document.getElementById('altTargetInput').oninput = renderAll;
+document.getElementById('maxWindInput').oninput = () => {
+  document.getElementById('dronePreset').value = 'custom';
+  renderAll();
+};
+document.getElementById('maxGustInput').oninput = () => {
+  document.getElementById('dronePreset').value = 'custom';
+  renderAll();
+};
+document.getElementById('hourSlider').oninput = e => {
+  state.selHour = Number(e.target.value);
+  renderAll();
+};
+document.getElementById('prevBtn').onclick = () => {
+  state.selHour = Math.max(0, state.selHour - 1);
+  document.getElementById('hourSlider').value = state.selHour;
+  renderAll();
+};
+document.getElementById('nextBtn').onclick = () => {
+  const hrs = activeDayHours();
+  state.selHour = Math.min(Math.max(0, hrs.length - 1), state.selHour + 1);
+  document.getElementById('hourSlider').value = state.selHour;
+  renderAll();
+};
+document.getElementById('playBtn').onclick = () => {
+  if (state.playing) {
+    clearInterval(state.playing);
+    state.playing = null;
+    document.getElementById('playBtn').textContent = '▶ Play';
+    return;
+  }
+  document.getElementById('playBtn').textContent = '⏸ Pausa';
+  state.playing = setInterval(() => {
+    const hrs = activeDayHours();
+    if (!hrs.length) return;
+    state.selHour = (state.selHour + 1) % hrs.length;
+    document.getElementById('hourSlider').value = state.selHour;
+    renderAll();
+  }, 550);
+};
+document.getElementById('heatmapCanvas').onclick = e => {
+  const c = e.currentTarget;
+  if (!c._plot) return;
+  const r = c.getBoundingClientRect();
+  const mx = e.clientX - r.left;
+  const idx = Math.floor(((mx - c._plot.pad.l) / c._plot.pw) * c._plot.nH);
+  if (idx >= 0 && idx < c._plot.nH) {
+    state.selHour = idx;
+    document.getElementById('hourSlider').value = idx;
+    renderAll();
+  }
+};
+document.getElementById('themeBtn').onclick = () => {
+  const light = document.documentElement.classList.toggle('light');
+  document.getElementById('themeBtn').textContent = light ? 'Tema Scuro' : 'Tema Chiaro';
+  renderMap();
+  renderAll();
+};
+window.addEventListener('resize', () => { renderMap(); renderAll(); });
+
+document.getElementById('latInput').value = state.lat.toFixed(4);
+document.getElementById('lonInput').value = state.lon.toFixed(4);
+initMap();
+fetchForecast();
+</script>
+</body>
+</html>
