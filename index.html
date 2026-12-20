@@ -466,6 +466,44 @@ function renderMap() {
   const ty0 = Math.max(0, Math.floor(top / 256));
   const ty1 = Math.min(maxTile - 1, Math.floor((top + H) / 256));
 
+  function drawFallbackTile(zLvl, wrapX, ty, sx, sy) {
+    // Prefer cached parent tiles when zooming in (up to 3 levels up)
+    for (let dz = 1; dz <= 3; dz++) {
+      const pz = zLvl - dz;
+      if (pz < 5) break;
+      const scale = 1 << dz;
+      const px = Math.floor(wrapX / scale);
+      const py = Math.floor(ty / scale);
+      const pEntry = mapState.tiles.get(`${pz}/${px}/${py}`);
+      if (pEntry && pEntry.loaded) {
+        const subSize = 256 / scale;
+        const subX = (wrapX - px * scale) * subSize;
+        const subY = (ty - py * scale) * subSize;
+        ctx.drawImage(pEntry.img, subX, subY, subSize, subSize, sx, sy, 256, 256);
+        return true;
+      }
+    }
+    // Otherwise check immediate child tiles (z + 1) when zooming out
+    const cz = zLvl + 1;
+    if (cz <= 16) {
+      let anyChild = false;
+      const cMax = 1 << cz;
+      for (let dy = 0; dy < 2; dy++) {
+        for (let dx = 0; dx < 2; dx++) {
+          const cx = ((wrapX * 2 + dx) % cMax + cMax) % cMax;
+          const cy = ty * 2 + dy;
+          const cEntry = mapState.tiles.get(`${cz}/${cx}/${cy}`);
+          if (cEntry && cEntry.loaded) {
+            ctx.drawImage(cEntry.img, sx + dx * 128, sy + dy * 128, 128, 128);
+            anyChild = true;
+          }
+        }
+      }
+      if (anyChild) return true;
+    }
+    return false;
+  }
+
   let drewAnyTile = false;
   for (let ty = ty0; ty <= ty1; ty++) {
     for (let tx = tx0; tx <= tx1; tx++) {
@@ -480,10 +518,12 @@ function renderMap() {
         img.onerror = () => { entry.failed = true; };
         img.src = `https://tile.openstreetmap.org/${z}/${wrapX}/${ty}.png`;
       }
+      const sx = Math.round(tx * 256 - left);
+      const sy = Math.round(ty * 256 - top);
       if (entry.loaded) {
-        const sx = Math.round(tx * 256 - left);
-        const sy = Math.round(ty * 256 - top);
         ctx.drawImage(entry.img, sx, sy, 256, 256);
+        drewAnyTile = true;
+      } else if (drawFallbackTile(z, wrapX, ty, sx, sy)) {
         drewAnyTile = true;
       }
     }
